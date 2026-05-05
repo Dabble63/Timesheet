@@ -1,0 +1,947 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#1a7a4a">
+    <meta name="description" content="Track time worked per client">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="default">
+    <meta name="apple-mobile-web-app-title" content="Times">
+    <title>Times - Time Tracker</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png">
+    <style>
+        /* ── Base ──────────────────────────────────────────────────────── */
+        * { box-sizing: border-box; }
+        body { font-family: system-ui, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background: #f0f4f0; }
+        h1 { color: #1a7a4a; margin: 0 0 20px; font-size: 1.8em; }
+        h3 { color: #333; margin: 0 0 15px; }
+
+        /* ── Cards ─────────────────────────────────────────────────────── */
+        .card { background: white; padding: 20px; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.1); margin-bottom: 20px; }
+        .card.timer-active { border-left: 4px solid #e74c3c; background: #fff8f8; }
+        .hidden { display: none; }
+
+        /* ── Forms ─────────────────────────────────────────────────────── */
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: bold; font-size: 14px; }
+        input, select, textarea {
+            width: 100%; padding: 10px; border: 1px solid #ccc; border-radius: 4px;
+            font-size: 14px; font-family: inherit;
+        }
+        input:focus, select:focus, textarea:focus { outline: none; border-color: #1a7a4a; box-shadow: 0 0 0 2px rgba(26,122,74,0.15); }
+        textarea { resize: vertical; min-height: 60px; }
+
+        /* ── Buttons ───────────────────────────────────────────────────── */
+        button {
+            padding: 10px 18px; border: none; border-radius: 4px;
+            cursor: pointer; font-weight: bold; font-size: 14px; font-family: inherit;
+            transition: opacity 0.15s;
+        }
+        button:hover { opacity: 0.85; }
+        button:active { opacity: 0.7; transform: scale(0.98); }
+        .btn-primary   { background: #1a7a4a; color: white; }
+        .btn-success   { background: #28a745; color: white; }
+        .btn-danger    { background: #dc3545; color: white; }
+        .btn-warning   { background: #ffc107; color: #000; }
+        .btn-info      { background: #17a2b8; color: white; }
+        .btn-secondary { background: #6c757d; color: white; }
+        .btn-red       { background: #e74c3c; color: white; }
+
+        /* ── Toolbar ───────────────────────────────────────────────────── */
+        .toolbar { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+        .toolbar button { flex: 1; min-width: 110px; }
+
+        /* ── Tabs ──────────────────────────────────────────────────────── */
+        .tab-buttons { display: flex; margin-bottom: 18px; border-radius: 4px; overflow: hidden; border: 1px solid #ddd; }
+        .tab-btn { flex: 1; padding: 10px; background: #f8f9fa; border: none; cursor: pointer; font-weight: bold; color: #555; font-size: 14px; }
+        .tab-btn.active { background: #1a7a4a; color: white; }
+
+        /* ── Timer display ─────────────────────────────────────────────── */
+        .timer-label { font-size: 1.1em; text-align: center; color: #666; margin-bottom: 4px; }
+        .timer-since { font-size: 0.85em; text-align: center; color: #999; margin-bottom: 12px; }
+        .timer-clock { font-size: 2.6em; font-weight: bold; color: #e74c3c; text-align: center; letter-spacing: 3px; padding: 10px 0 18px; font-variant-numeric: tabular-nums; }
+        .timer-btns  { display: flex; gap: 10px; }
+
+        /* ── Client cards ──────────────────────────────────────────────── */
+        .client-list { display: flex; flex-direction: column; gap: 10px; }
+        .client-row  { background: white; padding: 14px 16px; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.08); display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .client-dot  { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+        .client-info { flex: 1; min-width: 140px; }
+        .client-name { font-size: 17px; font-weight: bold; color: #222; }
+        .client-meta { font-size: 13px; color: #888; margin-top: 3px; }
+        .client-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+
+        /* ── Hours badge ───────────────────────────────────────────────── */
+        .badge { display: inline-block; padding: 3px 10px; border-radius: 12px; font-weight: bold; font-size: 13px; }
+        .badge-green { background: #e8f5e9; color: #1a7a4a; }
+        .badge-grey  { background: #f0f0f0; color: #999; }
+
+        /* ── Tables ────────────────────────────────────────────────────── */
+        .table-wrapper { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; }
+        th, td { border: 1px solid #ddd; padding: 9px 10px; text-align: left; }
+        th { background: #f2f2f2; font-size: 13px; white-space: nowrap; }
+        td { font-size: 14px; }
+
+        /* ── Filter row ────────────────────────────────────────────────── */
+        .filter-row { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 12px; }
+        .filter-row .form-group { margin-bottom: 0; flex: 1; min-width: 120px; }
+
+        /* ── Summary header ────────────────────────────────────────────── */
+        .section-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 15px; }
+
+        /* ── Entry summary bar ─────────────────────────────────────────── */
+        .entries-summary { margin-bottom: 12px; padding: 10px 14px; background: #f0f4f0; border-radius: 6px; font-size: 14px; }
+
+        /* ── Install banner ────────────────────────────────────────────── */
+        .install-banner {
+            background: #1a7a4a; color: white; padding: 12px 20px;
+            text-align: center; display: none;
+            position: sticky; top: 0; z-index: 1000;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        .install-banner p { margin: 0; }
+        .install-banner button { background: white; color: #1a7a4a; padding: 7px 14px; border-radius: 4px; margin: 0 4px; }
+        .install-banner .dismiss { background: transparent; color: rgba(255,255,255,0.8); font-weight: normal; }
+
+        /* ── Inline row actions ────────────────────────────────────────── */
+        .act-btn { padding: 4px 9px !important; font-size: 12px !important; margin: 2px 1px; }
+
+        /* ── Mobile ────────────────────────────────────────────────────── */
+        @media (max-width: 620px) {
+            body { padding: 10px; }
+            .card { padding: 14px; }
+            h1 { font-size: 1.4em; }
+            .toolbar { flex-direction: column; }
+            .toolbar button { width: 100%; }
+            th, td { padding: 6px 7px; font-size: 12px; }
+            .timer-clock { font-size: 2em; }
+            .client-row { flex-direction: column; align-items: flex-start; }
+            .client-actions { width: 100%; }
+            .client-actions button { flex: 1; }
+            .section-header { flex-direction: column; align-items: flex-start; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ── Install Banner ─────────────────────────────────────────────────────── -->
+<div class="install-banner" id="installBanner">
+    <p>Install this app for offline use!
+        <button onclick="installApp()">Install Now</button>
+        <button class="dismiss" onclick="dismissBanner()">Dismiss</button>
+    </p>
+</div>
+
+<h1>⏱ Times</h1>
+
+<!-- ── Active Timer ───────────────────────────────────────────────────────── -->
+<div class="card timer-active hidden" id="activeTimerCard">
+    <h3 style="color:#e74c3c; margin-bottom:8px;">⏰ Timer Running</h3>
+    <div class="timer-label" id="timerClientName"></div>
+    <div class="timer-since"  id="timerSince"></div>
+    <div class="timer-clock"  id="timerClock">00:00:00</div>
+    <div class="timer-btns">
+        <button class="btn-red"       onclick="stopTimer()"   style="flex:2;">⏹ Stop &amp; Save</button>
+        <button class="btn-secondary" onclick="cancelTimer()" style="flex:1;">Cancel</button>
+    </div>
+</div>
+
+<!-- ── Toolbar ────────────────────────────────────────────────────────────── -->
+<div class="toolbar">
+    <button class="btn-success"   onclick="openAddClient(null)">+ Add Client</button>
+    <button class="btn-primary"   onclick="openLogTime(null)">⏱ Log Time</button>
+    <button class="btn-info"      onclick="exportData()">Export JSON</button>
+    <button class="btn-warning"   onclick="importData()">Import JSON</button>
+    <button class="btn-secondary" onclick="installApp()" id="installBtn">⬇ Install App</button>
+</div>
+<input type="file" id="fileInput" accept=".json" style="display:none" onchange="handleFileImport(event)">
+
+<!-- ── Add / Edit Client ──────────────────────────────────────────────────── -->
+<div class="card hidden" id="addClientCard">
+    <h3 id="addClientTitle">Add Client</h3>
+    <div class="form-group">
+        <label for="clientName">Client Name *</label>
+        <input type="text" id="clientName" placeholder="e.g. Acme Corp" autocomplete="off">
+    </div>
+    <div class="form-group">
+        <label for="clientDesc">Notes / Description</label>
+        <textarea id="clientDesc" placeholder="Optional"></textarea>
+    </div>
+    <input type="hidden" id="editClientId">
+    <div style="display:flex; gap:10px;">
+        <button class="btn-primary"   onclick="saveClient()" style="flex:2;">Save Client</button>
+        <button class="btn-secondary" onclick="closeCard('addClientCard')" style="flex:1;">Cancel</button>
+    </div>
+</div>
+
+<!-- ── Log Time ───────────────────────────────────────────────────────────── -->
+<div class="card hidden" id="logTimeCard">
+    <h3 id="logTimeTitle">Log Time</h3>
+    <div class="form-group">
+        <label for="logClientId">Client *</label>
+        <select id="logClientId"></select>
+    </div>
+
+    <div class="tab-buttons">
+        <button class="tab-btn active" id="tabManualBtn" onclick="switchTab('manual')">Manual Entry</button>
+        <button class="tab-btn"        id="tabTimerBtn"  onclick="switchTab('timer')">Start Timer</button>
+    </div>
+
+    <!-- Manual entry panel -->
+    <div id="panelManual">
+        <div class="form-group">
+            <label for="entryDate">Date *</label>
+            <input type="date" id="entryDate">
+        </div>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <div class="form-group" style="flex:1; min-width:120px;">
+                <label for="entryStart">Start Time</label>
+                <input type="time" id="entryStart">
+            </div>
+            <div class="form-group" style="flex:1; min-width:120px;">
+                <label for="entryEnd">End Time</label>
+                <input type="time" id="entryEnd">
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="entryHours">Hours Worked * <span id="autoCalcNote" style="font-weight:normal; color:#1a7a4a; font-size:12px;"></span></label>
+            <input type="number" id="entryHours" min="0.01" max="24" step="0.25" placeholder="e.g. 2.5 — or auto-calculated from times above">
+        </div>
+        <div class="form-group">
+            <label for="entryDesc">Description</label>
+            <input type="text" id="entryDesc" placeholder="What did you work on?" autocomplete="off">
+        </div>
+        <input type="hidden" id="editEntryId">
+        <div style="display:flex; gap:10px;">
+            <button class="btn-primary"   onclick="saveManualEntry()" style="flex:2;">Save Entry</button>
+            <button class="btn-secondary" onclick="closeCard('logTimeCard')" style="flex:1;">Cancel</button>
+        </div>
+    </div>
+
+    <!-- Timer start panel -->
+    <div id="panelTimer" class="hidden">
+        <div class="form-group">
+            <label for="timerDate">Date *</label>
+            <input type="date" id="timerDate">
+        </div>
+        <div class="form-group">
+            <label for="timerStart">Start Time <span style="font-weight:normal; color:#888; font-size:12px;">(defaults to now)</span></label>
+            <input type="time" id="timerStart">
+        </div>
+        <div class="form-group">
+            <label for="timerDesc">Description</label>
+            <input type="text" id="timerDesc" placeholder="What are you working on?" autocomplete="off">
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button class="btn-red"       onclick="startTimer()" style="flex:2;">▶ Start Timer</button>
+            <button class="btn-secondary" onclick="closeCard('logTimeCard')" style="flex:1;">Cancel</button>
+        </div>
+    </div>
+</div>
+
+<!-- ── Client Entries Detail ───────────────────────────────────────────────── -->
+<div class="card hidden" id="entriesCard">
+    <div class="section-header">
+        <h3 id="entriesTitle" style="margin:0;">Entries</h3>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-success"   onclick="addEntryForCurrentClient()" style="padding:7px 12px; font-size:13px;">+ Add Entry</button>
+            <button class="btn-secondary" onclick="closeCard('entriesCard')"   style="padding:7px 12px; font-size:13px;">Close</button>
+        </div>
+    </div>
+    <div class="filter-row">
+        <div class="form-group">
+            <label for="filterFrom">From</label>
+            <input type="date" id="filterFrom" onchange="displayEntries()">
+        </div>
+        <div class="form-group">
+            <label for="filterTo">To</label>
+            <input type="date" id="filterTo" onchange="displayEntries()">
+        </div>
+        <button class="btn-secondary" onclick="clearEntryFilters()" style="align-self:flex-end;">Clear</button>
+    </div>
+    <div class="entries-summary hidden" id="entriesSummary"></div>
+    <div class="table-wrapper">
+        <table>
+            <thead>
+                <tr>
+                    <th>Date</th>
+                    <th>Start</th>
+                    <th>End</th>
+                    <th>Hours</th>
+                    <th>Description</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="entriesTable"></tbody>
+        </table>
+    </div>
+</div>
+
+<!-- ── Clients Summary ────────────────────────────────────────────────────── -->
+<div class="card">
+    <div class="section-header">
+        <h3 style="margin:0;">Clients</h3>
+        <div class="filter-row" style="margin-bottom:0;">
+            <div class="form-group" style="min-width:110px;">
+                <label for="summaryFrom" style="font-size:12px;">From</label>
+                <input type="date" id="summaryFrom" onchange="displayClients()" style="padding:7px; font-size:13px;">
+            </div>
+            <div class="form-group" style="min-width:110px;">
+                <label for="summaryTo" style="font-size:12px;">To</label>
+                <input type="date" id="summaryTo" onchange="displayClients()" style="padding:7px; font-size:13px;">
+            </div>
+            <button class="btn-secondary" onclick="clearSummaryFilters()" style="align-self:flex-end; padding:7px 12px; font-size:13px;">All Time</button>
+        </div>
+    </div>
+    <div id="clientList" class="client-list">
+        <p style="color:#999; text-align:center; padding:20px 0;">No clients yet. Add a client to get started.</p>
+    </div>
+</div>
+
+<!-- ── Storage note (footer) ─────────────────────────────────────────────── -->
+<p id="storageNote" style="color:#aaa; font-size:11px; text-align:center; margin-top:0;"></p>
+
+<script>
+    // ══════════════════════════════════════════════════════════════════════════
+    //  Times — Time Tracker PWA
+    //  Data is stored in IndexedDB with persistent-storage permission requested.
+    //  IndexedDB is the browser-native equivalent of a local SQLite database
+    //  for installable PWAs on Android.
+    // ══════════════════════════════════════════════════════════════════════════
+
+    let db = null;
+    let currentClientId = null;  // which client's entries panel is open
+    let timerInterval = null;
+    let currentTab = 'manual';
+    let deferredPrompt = null;
+
+    const COLORS = [
+        '#1a7a4a','#2196F3','#9C27B0','#FF5722',
+        '#607D8B','#795548','#009688','#E91E63',
+        '#3F51B5','#FF9800','#00BCD4','#8BC34A'
+    ];
+
+    // ── PWA install prompt ───────────────────────────────────────────────────
+    window.addEventListener('beforeinstallprompt', e => {
+        deferredPrompt = e;
+        document.getElementById('installBanner').style.display = 'block';
+    });
+    window.addEventListener('appinstalled', () => {
+        document.getElementById('installBanner').style.display = 'none';
+    });
+    function installApp() {
+        if (deferredPrompt) {
+            deferredPrompt.prompt();
+            deferredPrompt.userChoice.then(() => {
+                deferredPrompt = null;
+                document.getElementById('installBanner').style.display = 'none';
+            });
+        } else {
+            alert('To install:\n\n• Android/Chrome: tap the ⋮ menu → "Add to Home screen" or "Install app"\n• Desktop Chrome: look for the install icon (⊕) in the address bar\n\nIf those options are missing, open the site in Chrome and try again after a moment.');
+        }
+    }
+    function dismissBanner() {
+        document.getElementById('installBanner').style.display = 'none';
+    }
+
+    // ── Service worker registration ──────────────────────────────────────────
+    if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () =>
+            navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW:', e))
+        );
+    }
+
+    // ── IDB promise helpers ──────────────────────────────────────────────────
+    function idbReq(req) {
+        return new Promise((resolve, reject) => {
+            req.onsuccess = e => resolve(e.target.result);
+            req.onerror  = e => reject(e.target.error);
+        });
+    }
+    function idbTx(stores, mode, fn) {
+        return new Promise((resolve, reject) => {
+            const tx = db.transaction(stores, mode);
+            tx.oncomplete = () => resolve();
+            tx.onerror    = () => reject(tx.error);
+            fn(tx);
+        });
+    }
+    async function idbGetAll(store) {
+        const tx = db.transaction([store], 'readonly');
+        return idbReq(tx.objectStore(store).getAll());
+    }
+    async function idbGet(store, key) {
+        const tx = db.transaction([store], 'readonly');
+        return idbReq(tx.objectStore(store).get(key));
+    }
+    async function idbAdd(store, data) {
+        const tx = db.transaction([store], 'readwrite');
+        const id = await idbReq(tx.objectStore(store).add(data));
+        return id;
+    }
+    async function idbPut(store, data) {
+        const tx = db.transaction([store], 'readwrite');
+        return idbReq(tx.objectStore(store).put(data));
+    }
+    async function idbDelete(store, key) {
+        const tx = db.transaction([store], 'readwrite');
+        return idbReq(tx.objectStore(store).delete(key));
+    }
+
+    // ── DB init ──────────────────────────────────────────────────────────────
+    async function initDB() {
+        // Request persistent storage so the OS won't evict our data
+        if (navigator.storage && navigator.storage.persist) {
+            const granted = await navigator.storage.persist();
+            if (navigator.storage.estimate) {
+                const est = await navigator.storage.estimate();
+                const mb = (est.usage / 1048576).toFixed(2);
+                const quota = (est.quota / 1048576).toFixed(0);
+                document.getElementById('storageNote').textContent =
+                    `Storage: ${mb} MB used of ~${quota} MB — persistent: ${granted}`;
+            }
+        }
+
+        return new Promise((resolve, reject) => {
+            const req = indexedDB.open('TimesDB', 2);
+            req.onupgradeneeded = e => {
+                const idb = e.target.result;
+                if (!idb.objectStoreNames.contains('clients')) {
+                    idb.createObjectStore('clients', { keyPath: 'id', autoIncrement: true });
+                }
+                if (!idb.objectStoreNames.contains('entries')) {
+                    const es = idb.createObjectStore('entries', { keyPath: 'id', autoIncrement: true });
+                    es.createIndex('clientId', 'clientId', { unique: false });
+                    es.createIndex('date',     'date',     { unique: false });
+                }
+                if (!idb.objectStoreNames.contains('activeTimer')) {
+                    idb.createObjectStore('activeTimer', { keyPath: 'key' });
+                }
+            };
+            req.onsuccess = e => { db = e.target.result; resolve(); };
+            req.onerror   = e => reject(e.target.error);
+        });
+    }
+
+    // ── Utility ──────────────────────────────────────────────────────────────
+    function esc(s) {
+        if (s == null) return '';
+        return String(s)
+            .replace(/&/g,'&amp;').replace(/</g,'&lt;')
+            .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+    function pad(n) { return String(n).padStart(2, '0'); }
+    function nowDate() { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; }
+    function nowTime() { const d = new Date(); return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+
+    function fmtHours(h) {
+        if (!h || isNaN(h)) return '0h 00m';
+        const hrs = Math.floor(h);
+        const mins = Math.round((h - hrs) * 60);
+        return `${hrs}h ${pad(mins)}m`;
+    }
+    function fmtDec(h) {
+        return (h == null || isNaN(h)) ? '0.00' : parseFloat(h).toFixed(2);
+    }
+
+    function timeDiffHours(startTime, startDate) {
+        const [sh, sm]    = startTime.split(':').map(Number);
+        const [y, mo, d]  = startDate.split('-').map(Number);
+        const start = new Date(y, mo - 1, d, sh, sm, 0, 0); // local time, avoids UTC-parse offset
+        return (Date.now() - start.getTime()) / 3600000;
+    }
+    function elapsed(startTime, startDate) {
+        const h = Math.max(0, timeDiffHours(startTime, startDate));
+        const totalSec = Math.floor(h * 3600);
+        return { h: Math.floor(totalSec / 3600), m: Math.floor(totalSec / 60) % 60, s: totalSec % 60 };
+    }
+    function timeToHours(start, end) {
+        const [sh, sm] = start.split(':').map(Number);
+        const [eh, em] = end.split(':').map(Number);
+        let mins = (eh * 60 + em) - (sh * 60 + sm);
+        if (mins < 0) mins += 1440; // overnight
+        return mins / 60;
+    }
+
+    // ── UI helpers ───────────────────────────────────────────────────────────
+    function closeCard(id)  { document.getElementById(id).classList.add('hidden'); }
+    function openCard(id)   { document.getElementById(id).classList.remove('hidden'); }
+    function scrollTo(id)   { document.getElementById(id).scrollIntoView({ behavior:'smooth', block:'nearest' }); }
+
+    function switchTab(tab) {
+        currentTab = tab;
+        document.getElementById('tabManualBtn').classList.toggle('active', tab === 'manual');
+        document.getElementById('tabTimerBtn').classList.toggle('active',  tab === 'timer');
+        document.getElementById('panelManual').classList.toggle('hidden',  tab !== 'manual');
+        document.getElementById('panelTimer').classList.toggle('hidden',   tab !== 'timer');
+    }
+
+    // Auto-calculate hours from start/end times
+    function calcHoursFromTimes() {
+        const s = document.getElementById('entryStart').value;
+        const e = document.getElementById('entryEnd').value;
+        const note = document.getElementById('autoCalcNote');
+        if (s && e) {
+            const h = timeToHours(s, e);
+            document.getElementById('entryHours').value = fmtDec(h);
+            note.textContent = '(auto-calculated)';
+        } else {
+            note.textContent = '';
+        }
+    }
+    document.getElementById('entryStart').addEventListener('change', calcHoursFromTimes);
+    document.getElementById('entryEnd').addEventListener('change',   calcHoursFromTimes);
+
+    // ── Populate client <select> ─────────────────────────────────────────────
+    async function populateClientSelect(selectId, selectedId) {
+        const clients = await idbGetAll('clients');
+        const sel = document.getElementById(selectId);
+        sel.innerHTML = '<option value="">— Select client —</option>';
+        clients.forEach(c => {
+            const opt = document.createElement('option');
+            opt.value = c.id;
+            opt.textContent = c.name;
+            if (selectedId && c.id === selectedId) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
+
+    // ── Add / Edit Client ────────────────────────────────────────────────────
+    function openAddClient(clientId) {
+        document.getElementById('editClientId').value   = clientId || '';
+        document.getElementById('clientName').value     = '';
+        document.getElementById('clientDesc').value     = '';
+        document.getElementById('addClientTitle').textContent = 'Add Client';
+
+        if (clientId) {
+            idbGet('clients', clientId).then(c => {
+                document.getElementById('clientName').value = c.name;
+                document.getElementById('clientDesc').value = c.description || '';
+                document.getElementById('addClientTitle').textContent = 'Edit Client';
+            });
+        }
+        openCard('addClientCard');
+        scrollTo('addClientCard');
+    }
+
+    async function saveClient() {
+        const name = document.getElementById('clientName').value.trim();
+        if (!name) { alert('Client name is required.'); return; }
+
+        const desc   = document.getElementById('clientDesc').value.trim();
+        const editId = document.getElementById('editClientId').value;
+
+        if (editId) {
+            const c = await idbGet('clients', parseInt(editId));
+            c.name = name;
+            c.description = desc;
+            await idbPut('clients', c);
+        } else {
+            const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+            await idbAdd('clients', { name, description: desc, color, created: new Date().toISOString() });
+        }
+
+        closeCard('addClientCard');
+        displayClients();
+    }
+
+    async function deleteClient(id) {
+        const c = await idbGet('clients', id);
+        if (!confirm(`Delete "${c.name}" and ALL their time entries? This cannot be undone.`)) return;
+
+        // Delete all entries for this client
+        await new Promise((res, rej) => {
+            const tx = db.transaction(['entries'], 'readwrite');
+            const cur = tx.objectStore('entries').index('clientId').openCursor(IDBKeyRange.only(id));
+            cur.onsuccess = e => {
+                const cursor = e.target.result;
+                if (cursor) { cursor.delete(); cursor.continue(); }
+            };
+            tx.oncomplete = res;
+            tx.onerror    = () => rej(tx.error);
+        });
+
+        await idbDelete('clients', id);
+
+        if (currentClientId === id) {
+            currentClientId = null;
+            closeCard('entriesCard');
+        }
+        displayClients();
+    }
+
+    async function displayClients() {
+        const from = document.getElementById('summaryFrom').value;
+        const to   = document.getElementById('summaryTo').value;
+
+        const [clients, entries] = await Promise.all([
+            idbGetAll('clients'),
+            idbGetAll('entries'),
+        ]);
+
+        const list = document.getElementById('clientList');
+        if (clients.length === 0) {
+            list.innerHTML = '<p style="color:#999; text-align:center; padding:20px 0;">No clients yet. Add a client to get started.</p>';
+            return;
+        }
+
+        list.innerHTML = '';
+        clients.forEach(client => {
+            const filtered = entries.filter(en => {
+                if (en.clientId !== client.id) return false;
+                if (from && en.date < from) return false;
+                if (to   && en.date > to)   return false;
+                return true;
+            });
+            const total = filtered.reduce((s, en) => s + (en.hours || 0), 0);
+
+            const row = document.createElement('div');
+            row.className = 'client-row';
+            row.innerHTML = `
+                <div class="client-dot" style="background:${esc(client.color || '#1a7a4a')};"></div>
+                <div class="client-info">
+                    <div class="client-name">${esc(client.name)}</div>
+                    <div class="client-meta">
+                        <span class="badge ${total > 0 ? 'badge-green' : 'badge-grey'}">${fmtHours(total)}</span>
+                        ${client.description ? `<span style="margin-left:8px;">${esc(client.description)}</span>` : ''}
+                    </div>
+                </div>
+                <div class="client-actions">
+                    <button class="btn-red"       onclick="quickStartTimer(${client.id})" style="padding:8px 11px;">▶</button>
+                    <button class="btn-primary"   onclick="openLogTime(${client.id})"    style="padding:8px 11px;">+ Log</button>
+                    <button class="btn-info"      onclick="viewEntries(${client.id})"    style="padding:8px 11px;">📋</button>
+                    <button class="btn-secondary" onclick="openAddClient(${client.id})"  style="padding:8px 11px;">✏️</button>
+                    <button class="btn-danger"    onclick="deleteClient(${client.id})"   style="padding:8px 11px;">🗑️</button>
+                </div>`;
+            list.appendChild(row);
+        });
+    }
+
+    function clearSummaryFilters() {
+        document.getElementById('summaryFrom').value = '';
+        document.getElementById('summaryTo').value   = '';
+        displayClients();
+    }
+
+    // ── Log Time form ────────────────────────────────────────────────────────
+    async function openLogTime(clientId) {
+        await populateClientSelect('logClientId', clientId);
+
+        document.getElementById('entryDate').value    = nowDate();
+        document.getElementById('entryStart').value   = '';
+        document.getElementById('entryEnd').value     = '';
+        document.getElementById('entryHours').value   = '';
+        document.getElementById('entryDesc').value    = '';
+        document.getElementById('editEntryId').value  = '';
+        document.getElementById('autoCalcNote').textContent = '';
+        document.getElementById('timerDate').value    = nowDate();
+        document.getElementById('timerStart').value   = nowTime();
+        document.getElementById('timerDesc').value    = '';
+        document.getElementById('logTimeTitle').textContent = 'Log Time';
+        switchTab('manual');
+        openCard('logTimeCard');
+        scrollTo('logTimeCard');
+    }
+
+    function addEntryForCurrentClient() {
+        openLogTime(currentClientId);
+    }
+
+    async function saveManualEntry() {
+        const clientId = parseInt(document.getElementById('logClientId').value);
+        const date     = document.getElementById('entryDate').value;
+        const startT   = document.getElementById('entryStart').value;
+        const endT     = document.getElementById('entryEnd').value;
+        const hoursRaw = document.getElementById('entryHours').value;
+        const desc     = document.getElementById('entryDesc').value.trim();
+        const editId   = document.getElementById('editEntryId').value;
+
+        if (!clientId) { alert('Please select a client.'); return; }
+        if (!date)     { alert('Please enter a date.'); return; }
+
+        let hours;
+        if (startT && endT) {
+            hours = timeToHours(startT, endT);
+        } else if (hoursRaw) {
+            hours = parseFloat(hoursRaw);
+        } else {
+            alert('Enter hours worked, or both a start time and end time.');
+            return;
+        }
+        if (isNaN(hours) || hours <= 0) { alert('Hours must be a positive number.'); return; }
+
+        const entry = {
+            clientId,
+            date,
+            startTime:   startT || null,
+            endTime:     endT   || null,
+            hours:       Math.round(hours * 10000) / 10000,
+            description: desc,
+            createdAt:   new Date().toISOString(),
+        };
+
+        if (editId) {
+            const existing = await idbGet('entries', parseInt(editId));
+            Object.assign(existing, entry);
+            await idbPut('entries', existing);
+        } else {
+            await idbAdd('entries', entry);
+        }
+
+        closeCard('logTimeCard');
+        displayClients();
+        if (currentClientId === clientId) displayEntries();
+    }
+
+    // ── Timer ────────────────────────────────────────────────────────────────
+    async function quickStartTimer(clientId) {
+        const client = await idbGet('clients', clientId);
+        const data = { key: 'current', clientId, clientName: client.name,
+                       startTime: nowTime(), startDate: nowDate(), description: '' };
+                       console.log(data);
+        await idbPut('activeTimer', data);
+        showActiveTimer(data);
+    }
+
+    async function startTimer() {
+        const clientId = parseInt(document.getElementById('logClientId').value);
+        if (!clientId) { alert('Please select a client.'); return; }
+        const client = await idbGet('clients', clientId);
+
+        const data = {
+            key:         'current',
+            clientId,
+            clientName:  client.name,
+            startTime:   document.getElementById('timerStart').value || nowTime(),
+            startDate:   document.getElementById('timerDate').value  || nowDate(),
+            description: document.getElementById('timerDesc').value.trim(),
+        };
+        await idbPut('activeTimer', data);
+        closeCard('logTimeCard');
+        showActiveTimer(data);
+    }
+
+    function showActiveTimer(data) {
+        document.getElementById('timerClientName').textContent = `Client: ${data.clientName}`;
+        document.getElementById('timerSince').textContent      = `Started ${data.startDate} at ${data.startTime}`;
+        openCard('activeTimerCard');
+        if (timerInterval) clearInterval(timerInterval);
+        const tick = () => {
+            const { h, m, s } = elapsed(data.startTime, data.startDate);
+            document.getElementById('timerClock').textContent = `${pad(h)}:${pad(m)}:${pad(s)}`;
+        };
+        tick();
+        timerInterval = setInterval(tick, 1000);
+    }
+
+    async function stopTimer() {
+        const data = await idbGet('activeTimer', 'current');
+        if (!data) return;
+
+        const hours = timeDiffHours(data.startTime, data.startDate);
+        if (hours < 1 / 3600) { alert('Timer duration too short to record.'); return; }
+
+        const entry = {
+            clientId:    data.clientId,
+            date:        data.startDate,
+            startTime:   data.startTime,
+            endTime:     nowTime(),
+            hours:       Math.round(hours * 10000) / 10000,
+            description: data.description || '',
+            createdAt:   new Date().toISOString(),
+        };
+        await idbAdd('entries', entry);
+        await idbDelete('activeTimer', 'current');
+
+        clearInterval(timerInterval);
+        timerInterval = null;
+        closeCard('activeTimerCard');
+        displayClients();
+        if (currentClientId === data.clientId) displayEntries();
+        alert(`Saved! ${fmtHours(entry.hours)} recorded for ${data.clientName}.`);
+    }
+
+    async function cancelTimer() {
+        if (!confirm('Discard this timer? No time will be recorded.')) return;
+        await idbDelete('activeTimer', 'current');
+        clearInterval(timerInterval);
+        timerInterval = null;
+        closeCard('activeTimerCard');
+    }
+
+    async function loadActiveTimer() {
+        const data = await idbGet('activeTimer', 'current').catch(() => null);
+        if (data) showActiveTimer(data);
+    }
+
+    // ── Entries panel ────────────────────────────────────────────────────────
+    async function viewEntries(clientId) {
+        currentClientId = clientId;
+        const client = await idbGet('clients', clientId);
+        document.getElementById('entriesTitle').textContent = `Entries: ${client.name}`;
+        await displayEntries();
+        openCard('entriesCard');
+        scrollTo('entriesCard');
+    }
+
+    async function displayEntries() {
+        if (!currentClientId) return;
+        const from = document.getElementById('filterFrom').value;
+        const to   = document.getElementById('filterTo').value;
+
+        const tx = db.transaction(['entries'], 'readonly');
+        const req = tx.objectStore('entries').index('clientId')
+                      .getAll(IDBKeyRange.only(currentClientId));
+
+        const all = await idbReq(req);
+        let entries = all;
+        if (from) entries = entries.filter(e => e.date >= from);
+        if (to)   entries = entries.filter(e => e.date <= to);
+        entries.sort((a, b) => {
+            if (b.date !== a.date) return b.date.localeCompare(a.date);
+            return (b.startTime || '').localeCompare(a.startTime || '');
+        });
+
+        const total = entries.reduce((s, e) => s + (e.hours || 0), 0);
+        const sumDiv = document.getElementById('entriesSummary');
+        sumDiv.innerHTML = `<strong>Total: <span class="badge badge-green">${fmtHours(total)}</span></strong>
+            <span style="color:#888; font-size:13px; margin-left:8px;">(${fmtDec(total)} decimal hrs · ${entries.length} entries)</span>`;
+        sumDiv.classList.remove('hidden');
+
+        const tbody = document.getElementById('entriesTable');
+        tbody.innerHTML = '';
+        if (entries.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:#aaa; padding:20px;">No entries found.</td></tr>';
+            return;
+        }
+        entries.forEach(en => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td>${esc(en.date)}</td>
+                <td>${esc(en.startTime || '—')}</td>
+                <td>${esc(en.endTime   || '—')}</td>
+                <td><strong>${fmtDec(en.hours)}</strong></td>
+                <td>${esc(en.description || '')}</td>
+                <td>
+                    <button class="btn-success act-btn" onclick="editEntry(${en.id})">Edit</button>
+                    <button class="btn-danger  act-btn" onclick="deleteEntry(${en.id})">Del</button>
+                </td>`;
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function editEntry(id) {
+        const en = await idbGet('entries', id);
+        await populateClientSelect('logClientId', en.clientId);
+
+        document.getElementById('editEntryId').value  = id;
+        document.getElementById('entryDate').value    = en.date;
+        document.getElementById('entryStart').value   = en.startTime || '';
+        document.getElementById('entryEnd').value     = en.endTime   || '';
+        document.getElementById('entryHours').value   = fmtDec(en.hours);
+        document.getElementById('entryDesc').value    = en.description || '';
+        document.getElementById('autoCalcNote').textContent = '';
+        document.getElementById('logTimeTitle').textContent = 'Edit Entry';
+        switchTab('manual');
+        openCard('logTimeCard');
+        scrollTo('logTimeCard');
+    }
+
+    async function deleteEntry(id) {
+        if (!confirm('Delete this time entry?')) return;
+        await idbDelete('entries', id);
+        displayClients();
+        displayEntries();
+    }
+
+    function clearEntryFilters() {
+        document.getElementById('filterFrom').value = '';
+        document.getElementById('filterTo').value   = '';
+        displayEntries();
+    }
+
+    // ── Export / Import ──────────────────────────────────────────────────────
+    async function exportData() {
+        const [clients, entries] = await Promise.all([
+            idbGetAll('clients'),
+            idbGetAll('entries'),
+        ]);
+        const payload = {
+            version:    1,
+            exportedAt: new Date().toISOString(),
+            clients,
+            entries,
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        a.href     = url;
+        a.download = `times-export-${nowDate()}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+    }
+
+    function importData() {
+        document.getElementById('fileInput').click();
+    }
+
+    async function handleFileImport(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const text = await file.text();
+        event.target.value = '';
+
+        let data;
+        try {
+            data = JSON.parse(text);
+        } catch (err) {
+            alert('Error parsing file: ' + err.message);
+            return;
+        }
+
+        const clients = Array.isArray(data.clients) ? data.clients : [];
+        const entries = Array.isArray(data.entries) ? data.entries : [];
+
+        if (clients.length === 0 && entries.length === 0) {
+            alert('No data found in file.');
+            return;
+        }
+
+        if (!confirm(`Import ${clients.length} client(s) and ${entries.length} entries?\n\nExisting data will be kept (merge).`)) return;
+
+        const idMap = {};
+
+        for (const c of clients) {
+            const { id: oldId, ...rest } = c;
+            const newId = await idbAdd('clients', rest);
+            idMap[oldId] = newId;
+        }
+
+        for (const en of entries) {
+            const { id: _, ...rest } = en;
+            rest.clientId = idMap[rest.clientId] ?? rest.clientId;
+            await idbAdd('entries', rest);
+        }
+
+        alert(`Imported ${clients.length} client(s) and ${entries.length} entries.`);
+        displayClients();
+        if (currentClientId) displayEntries();
+    }
+
+    // ── Boot ─────────────────────────────────────────────────────────────────
+    window.onload = async () => {
+        try {
+            await initDB();
+            await loadActiveTimer();
+            await displayClients();
+        } catch (err) {
+            alert('Failed to initialise database: ' + err);
+        }
+    };
+</script>
+</body>
+</html>

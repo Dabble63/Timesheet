@@ -1,0 +1,25 @@
+{
+  "short_name": "Times",
+  "name": "Times - Time Tracker",
+  "description": "Track time worked per client — start/stop timers or log hours manually",
+  "icons": [
+    {
+      "src": "icon-192.png",
+      "type": "image/png",
+      "sizes": "192x192",
+      "purpose": "any"
+    },
+    {
+      "src": "icon-512.png",
+      "type": "image/png",
+      "sizes": "512x512",
+      "purpose": "any maskable"
+    }
+  ],
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#f0f4f0",
+  "theme_color": "#1a7a4a",
+  "display": "standalone",
+  "orientation": "any"
+}
